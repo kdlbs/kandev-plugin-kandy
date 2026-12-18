@@ -276,6 +276,9 @@ func TestWebhook_TemperamentShape(t *testing.T) {
 	require.Contains(t, raw, "scarred")
 	require.Contains(t, raw, "refusing_pets")
 	require.Equal(t, "neutral", raw["temperament_band"], "-8 is still neutral")
+	require.Equal(t, map[string]any{
+		"state": "soaked", "wait_minutes": float64(180), "treats_to_next": float64(12),
+	}, raw["bond"])
 	// The raw score and care bookkeeping never cross the boundary.
 	for _, banned := range []string{
 		"temperament", "pets_given", "bonks_given", "last_bonked_at",
@@ -674,4 +677,51 @@ func TestAffectionFade_FloorsAtNeutralNeverWary(t *testing.T) {
 			require.NotEqual(t, "fearful", temperamentBand(l.Temperament))
 		}
 	}
+}
+
+func TestBondMilestones(t *testing.T) {
+	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+	for score, want := range map[float64]int{
+		-100: 21, -40: 1, -39.9: 10, -10: 1, -8: 12,
+		0: 10, 0.5: 10, 9.9: 1, 10: 20, 29: 1, 30: 0, 100: 0,
+	} {
+		got := presentBond(&ledger{Temperament: score}, now)
+		require.Equal(t, want, got.TreatsToNext, "score %g", score)
+	}
+}
+
+func TestBondGuidanceFollowsCareAndSharedClock(t *testing.T) {
+	p := newTestPlugin(t, newFakeHost(nil))
+	base := p.now().UTC().Truncate(time.Second)
+	advance(p, base, 0)
+	require.Equal(t, bondView{State: "ready", TreatsToNext: 10}, fetchKandy(t, p, "").Bond)
+	first := petKandy(t, p)
+	require.Equal(t, bondView{State: "cooldown", WaitMinutes: 5, TreatsToNext: 9}, first.Bond)
+	advance(p, base, petEffectWindow-time.Second)
+	require.Equal(t, bondView{State: "cooldown", WaitMinutes: 1, TreatsToNext: 9}, petKandy(t, p).Bond)
+	for i := 1; i < 10; i++ {
+		advance(p, base, time.Duration(i)*petEffectWindow)
+		petKandy(t, p)
+	}
+	four := fetchKandy(t, p, "")
+	require.Equal(t, "content", four.TemperamentBand)
+	require.Equal(t, 20, four.Bond.TreatsToNext)
+
+	last := base.Add(9 * petEffectWindow)
+	advance(p, last, affectionFadeDelay)
+	faded := fetchKandy(t, p, "")
+	require.Equal(t, "neutral", faded.TemperamentBand)
+	require.Equal(t, bondView{State: "fading", TreatsToNext: 5}, faded.Bond)
+	soaked := bonkKandy(t, p)
+	require.True(t, soaked.RefusingPets)
+	require.Equal(t, "soaked", soaked.Bond.State)
+	require.Equal(t, 180, soaked.Bond.WaitMinutes)
+	advance(p, last, affectionFadeDelay+distrustWindow)
+	blocked := petKandy(t, p)
+	require.False(t, blocked.RefusingPets)
+	require.Equal(t, 179, blocked.Bond.WaitMinutes)
+	require.Equal(t, soaked.Bond.TreatsToNext, blocked.Bond.TreatsToNext)
+	advance(p, last, affectionFadeDelay+careCalmWindow)
+	require.Equal(t, "recovering", fetchKandy(t, p, "").Bond.State)
+	require.Equal(t, 10, petKandy(t, p).Bond.TreatsToNext)
 }

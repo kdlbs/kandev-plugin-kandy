@@ -83,13 +83,14 @@
         window.kandyPluginRegistration = { id: id, plugin: plugin };
       };
     </script>
-    <script src="/ui/bundle.js"></script>
   </head>
   <body>
     <div id="toolbar" aria-label="Chat toolbar"></div>
     <div id="preview" hidden>Preview loaded from the packaged Kandy bundle.</div>
     <div id="dialog" role="dialog" hidden>Kandy dialog opened from the action.</div>
-    <script>
+    <script type="module">
+      import "./bundle";
+
       (function () {
         "use strict";
 

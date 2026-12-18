@@ -4,7 +4,7 @@
 // push it up, bonks with the stick push it down, and the score conditions
 // HOW the creature is drawn (bands, scar, kind-vs-wary variant styling) —
 // never WHAT it is (DNA) or how grown it is (XP/level). The raw score
-// never leaves the server; the webhook only exposes a coarse band.
+// never leaves the server. The UI gets a band and the next care milestone.
 //
 // Design invariants (tested):
 //   - Pet and bonk NEVER touch xp, level, progress, award_seq or
@@ -188,8 +188,51 @@ func clampTemperament(v float64) float64 {
 	return v
 }
 
-// temperamentBand coarsens the private score into the only shape the UI
-// ever sees. Thresholds: beloved >= +30, content >= +10, neutral in
+func afterTreat(score float64) float64 {
+	if score < 0 {
+		return clampTemperament(score + petHealGain)
+	}
+	return clampTemperament(score + petTemperamentGain)
+}
+
+// bondView describes the next heart assuming no other changes to the bond.
+// WaitMinutes is rounded up and refreshed on the card's regular polls.
+type bondView struct {
+	TreatsToNext int    `json:"treats_to_next,omitempty"`
+	State        string `json:"state"`
+	WaitMinutes  int    `json:"wait_minutes,omitempty"`
+}
+
+func presentBond(l *ledger, now time.Time) bondView {
+	view := bondView{State: "ready"}
+	// Follow the same gain and threshold rules as handlePet. Repair treats
+	// can cross zero, and the negative bands include their upper boundary.
+	band := temperamentBand(l.Temperament)
+	for score := l.Temperament; band != "beloved" && temperamentBand(score) == band; score = afterTreat(score) {
+		view.TreatsToNext++
+	}
+
+	bonk, _ := time.Parse(time.RFC3339, l.LastBonkedAt)
+	pet, _ := time.Parse(time.RFC3339, l.LastPetEffectAt)
+	var wait time.Duration
+	switch {
+	case now.Sub(bonk) < careCalmWindow:
+		view.State = "soaked"
+		wait = careCalmWindow - now.Sub(bonk)
+	case now.Sub(pet) < petEffectWindow:
+		view.State = "cooldown"
+		wait = petEffectWindow - now.Sub(pet)
+	case l.Temperament > 0 && now.Sub(pet) >= affectionFadeDelay:
+		view.State = "fading"
+	case l.Temperament < 0:
+		view.State = "recovering"
+	}
+	view.WaitMinutes = int((wait + time.Minute - 1) / time.Minute)
+	return view
+}
+
+// temperamentBand selects the visible trust level.
+// Thresholds: beloved >= +30, content >= +10, neutral in
 // (-10, +10), wary <= -10, fearful <= -40.
 func temperamentBand(v float64) string {
 	switch {

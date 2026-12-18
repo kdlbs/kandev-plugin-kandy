@@ -41,7 +41,7 @@ runtime:
     windows-amd64: "server/plugin-windows-amd64.exe"
 EOF
 	printf '# Kandy fixture\n' > "$fixture/README.md"
-	printf 'window.bundleFixture = true;\n' > "$fixture/ui/bundle.js"
+	sh "$repo_dir/scripts/stage-ui.sh" "$fixture" "$version"
 	for executable in \
 		plugin-linux-amd64 plugin-linux-arm64 \
 		plugin-darwin-amd64 plugin-darwin-arm64 \
@@ -141,6 +141,25 @@ copy_fixture missing-ui
 rm "$test_dir/missing-ui/ui/bundle.js"
 write_checksums "$test_dir/missing-ui"
 expect_failure 'a missing UI bundle' "$test_dir/missing-ui"
+
+copy_fixture missing-module
+rm "$test_dir/missing-module/ui/v$version/components/widget.js"
+write_checksums "$test_dir/missing-module"
+expect_failure 'a missing widget module' "$test_dir/missing-module"
+
+copy_fixture extra-module
+touch "$test_dir/extra-module/ui/v$version/debug.js"
+write_checksums "$test_dir/extra-module"
+expect_failure 'an extra UI module' "$test_dir/extra-module"
+
+copy_fixture stale-entry
+cp "$repo_dir/ui/bundle.js" "$test_dir/stale-entry/ui/bundle.js"
+write_checksums "$test_dir/stale-entry"
+expect_failure 'an unversioned module path' "$test_dir/stale-entry"
+
+copy_fixture corrupt-module
+printf '// changed\n' >> "$test_dir/corrupt-module/ui/v$version/plugin.js"
+expect_failure 'a corrupted UI module' "$test_dir/corrupt-module"
 
 copy_fixture missing-binary
 rm "$test_dir/missing-binary/server/plugin-linux-amd64"

@@ -275,10 +275,14 @@ async function runBackendContract(task) {
   assert.equal(initial.counterfeit, false);
   assert.ok(initial.alive_since);
   assert.ok(initial.generation >= 1);
+  assert.deepEqual(initial.bond, { state: "ready", treats_to_next: 10 });
   const petted = await api("POST", `${root}/webhooks/pet`);
+  assert.deepEqual(petted.bond, { state: "cooldown", wait_minutes: 5, treats_to_next: 9 });
   assert.equal(petted.lineage_seed, initial.lineage_seed);
   assert.equal(petted.award_seq, initial.award_seq, "care does not award XP");
   const bonked = await api("POST", `${root}/webhooks/bonk`);
+  assert.equal(bonked.bond.state, "soaked");
+  assert.equal(bonked.bond.wait_minutes, 180);
   assert.equal(bonked.refusing_pets, true);
   assert.equal(bonked.award_seq, initial.award_seq);
   assert.equal((await fetch(`${baseUrl}${root}/webhooks/undeclared`)).status, 404);
@@ -447,7 +451,13 @@ async function runDesktop(page, task) {
   await action.click();
   const dialog = page.locator("#kandev-kandy-dialog");
   await expect(dialog).toBeVisible();
+  const bond = dialog.locator(".kandev-kandy-bond");
+  await bond.locator("summary").focus();
+  await page.keyboard.press("Enter");
+  await expect(bond.locator(".kb-rules")).toBeVisible();
   const dialogOverflow = await assertNoHorizontalOverflow(page, "desktop dialog");
+  await page.keyboard.press("Enter");
+  await expect(bond.locator(".kb-rules")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
 
@@ -599,7 +609,12 @@ async function runPhone(browser, task) {
     await expect(action).toHaveAttribute("aria-label",
       new RegExp(`^Kandy: level ${fakeKandy.level} Drowsy Sporeling, gloomy(?:, sleeping)?$`),
     );
+    const bond = page.locator("#kandev-kandy-dialog .kandev-kandy-bond");
+    await bond.locator("summary").tap();
+    await expect(bond.locator(".kb-rules")).toBeVisible();
     const dialogOverflow = await assertNoHorizontalOverflow(page, "phone dialog");
+    await bond.locator("summary").tap();
+    await expect(bond.locator(".kb-rules")).toBeHidden();
     await page.screenshot({ path: path.join(outputDir, "phone-dialog.png"), fullPage: true });
     return {
       pointer,
