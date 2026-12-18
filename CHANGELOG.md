@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0] - 2026-12-18
+
+### Changed
+
+- feat: bring Kandy's work and care scenes to life (#27) (a86fe1a)
+
+
 ## [0.16.0] - 2026-11-06
 
 ### Changed
