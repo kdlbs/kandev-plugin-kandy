@@ -6,7 +6,7 @@ const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+const { createServer } = require("node:http");
 
 const packageFile = process.argv[2];
 if (!packageFile) {
@@ -159,15 +159,8 @@ async function smokeScenario(mode, mobile, index) {
       features: [{ name: "prefers-reduced-motion", value: "reduce" }],
     }, sessionId);
 
-    const smokePage = path.join(temporaryRoot, `ui-smoke-${index}.html`);
-    const fixture = fs.readFileSync(fixturePath, "utf8");
-    const bundleUrl = pathToFileURL(path.join(extractedDir, "ui", "bundle.js")).href;
-    const localFixture = fixture.replace('<script src="/ui/bundle.js"></script>', `<script src="${bundleUrl}"></script>`);
-    assert.notEqual(localFixture, fixture, "fixture bundle URL is replaced with the extracted package asset");
-    fs.writeFileSync(smokePage, localFixture);
-
     const loaded = cdp.waitFor("Page.loadEventFired", sessionId);
-    await cdp.send("Page.navigate", { url: pathToFileURL(smokePage).href + `?mode=${mode}` }, sessionId);
+    await cdp.send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/?mode=${mode}` }, sessionId);
     await loaded;
     const ready = await evaluate(cdp, sessionId, "document.body.dataset.smokeReady");
     assert.equal(ready, "true", `fixture initializes packaged UI: ${await evaluate(cdp, sessionId, "document.body.dataset.smokeError || ''")}`);
@@ -205,10 +198,33 @@ async function smokeScenario(mode, mobile, index) {
   }
 }
 
+// Mirror Kandev's entry and UI asset routes. ES module imports need an
+// HTTP origin, and the entry URL is different from the archive path.
+const server = createServer((request, response) => {
+  const { pathname } = new URL(request.url, "http://localhost");
+  if (pathname === "/") {
+    response.setHeader("Content-Type", "text/html; charset=utf-8");
+    return response.end(fs.readFileSync(fixturePath));
+  }
+  const asset = pathname === "/bundle" ? "/ui/ui/bundle.js" : pathname;
+  if (/^\/ui\/ui\/[a-zA-Z0-9._/-]+\.js$/.test(asset)) {
+    const file = path.join(extractedDir, asset.slice("/ui/".length));
+    if (fs.existsSync(file)) {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(fs.readFileSync(file));
+    }
+  }
+  response.writeHead(404).end();
+});
+
 async function main() {
   const archive = path.resolve(packageFile);
   run("tar", ["-xzf", archive, "-C", extractedDir]);
   assert.ok(fs.existsSync(path.join(extractedDir, "ui", "bundle.js")), "package contains ui/bundle.js");
+  await new Promise((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", resolve);
+  });
   const checks = [];
   let index = 0;
   for (const mode of ["action", "legacy"]) {
@@ -277,5 +293,6 @@ main()
     process.exitCode = 1;
   })
   .finally(() => {
+    server.close();
     fs.rmSync(temporaryRoot, { recursive: true, force: true });
   });

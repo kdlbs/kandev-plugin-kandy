@@ -96,10 +96,17 @@ done
 
 unexpected_entry=$(cd "$package_dir" && find . ! -type f ! -type d -print | sed -n '1p')
 [ -z "$unexpected_entry" ] || fail "package contains a non-file entry: ${unexpected_entry#./}"
-unexpected_dir=$(cd "$package_dir" && find . -type d ! -name . -print | sed 's#^\./##' | awk '$0 != "server" && $0 != "ui" { print; exit }')
-[ -z "$unexpected_dir" ] || fail "package contains an unexpected directory: $unexpected_dir"
+# Compare the full module tree to the repository, independently of checksums.
+ui_src=$(CDPATH= cd -- "$(dirname "$0")/../ui/src" && pwd)
+ui_root=ui/v$manifest_version
+ui_files=$(cd "$ui_src" && find . -type f -name '*.js' ! -name '*.test.js' -print | sed "s|^\.|$ui_root|")
+ui_dirs=$(cd "$ui_src" && find . -type d -print | sed "s|^\.|$ui_root|")
+expected_dirs=$(printf '%s\n' server ui $ui_dirs | LC_ALL=C sort)
+actual_dirs=$(cd "$package_dir" && find . -type d ! -name . -print | sed 's#^\./##' | LC_ALL=C sort)
+[ "$actual_dirs" = "$expected_dirs" ] || fail 'package directory inventory differs from the runtime layout'
+grep -Fq "from \"./ui/$ui_root/plugin.js\"" "$package_dir/ui/bundle.js" || fail 'incorrect UI module path'
 
-expected_files=$(printf '%s\n' manifest.yaml README.md ui/bundle.js checksums.txt $executable_paths | LC_ALL=C sort)
+expected_files=$(printf '%s\n' manifest.yaml README.md ui/bundle.js checksums.txt $ui_files $executable_paths | LC_ALL=C sort)
 actual_files=$(cd "$package_dir" && find . -type f -print | sed 's#^\./##' | LC_ALL=C sort)
 [ "$actual_files" = "$expected_files" ] || {
 	printf 'unexpected package file inventory\nexpected:\n%s\nfound:\n%s\n' "$expected_files" "$actual_files" >&2
@@ -112,7 +119,7 @@ checksum_entries=$(awk '
 	END { if (NR == 0 || invalid) exit 1 }
 ' "$package_dir/checksums.txt") || fail 'checksums.txt has invalid lines'
 checksum_files=$(printf '%s\n' "$checksum_entries" | LC_ALL=C sort)
-expected_checksum_files=$(printf '%s\n' manifest.yaml README.md ui/bundle.js $executable_paths | LC_ALL=C sort)
+expected_checksum_files=$(printf '%s\n' manifest.yaml README.md ui/bundle.js $ui_files $executable_paths | LC_ALL=C sort)
 [ "$checksum_files" = "$expected_checksum_files" ] || fail 'checksums.txt does not list every package file exactly once'
 
 if command -v sha256sum >/dev/null 2>&1; then

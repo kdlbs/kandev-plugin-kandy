@@ -8,6 +8,13 @@ an egg. It never stops.
 
 - **Top bar**: a small creature portrait next to the session controls,
   updating live as work lands (no page reload needed).
+- **Kandy at work** reacts to what the agents are doing. Plan edits and
+  to-do updates favour blueprints and checklists. File changes and reviews
+  bring out the magnifier, background work can bring up radar, and multiple
+  agents can send Kandy into a typing sprint. A question mark means Kandev
+  is waiting for permission or clarification. The desk and its drink or
+  plant stay put for the shift. Tools, colours and timing vary as work unfolds.
+  Reduced motion skips the setup.
 - **Hover or click/tap**: the kandy card — its current scene, the creature
   with idle animations, its stage name, an XP bar, and a mood badge
   (Happy, Bored, Gloomy, ...).
@@ -27,17 +34,30 @@ an egg. It never stops.
   one pile that opens into a list.
 - **Moods**: it celebrates when XP lands and gets bored, sad, and eventually
   gloomy (rain cloud included) when nothing ships for days.
-- **Care**: left-click drops it a treat; right-click dumps a bucket of cold
-  water on it. Neither ever feeds it — only real work does — but it
-  remembers how you treat it, and how you treat it shapes how it grows up.
-  A row of bond hearts on the card shows how much it trusts you — and a
-  heart can crack in a way that never quite heals. Affection also fades if
-  you stop visiting: a neglected bond drifts back to neutral, though it
-  never sours into distrust. Be kind. Or don't, and live with what you
-  raise.
+- **Care**: click or tap to offer a cookie. After hatching, Kandy takes
+  two bites, scatters crumbs and chews. Right-click or press and hold on
+  touch to tip the bucket. Kandy flinches, drips and shakes the water off.
+  Kandy pauses work at the desk or sits up in bed for a snack. Reduced
+  motion shows a still reaction. Care affects trust and mood. Only work
+  earns XP.
+- **Shared bond** shows how much Kandy trusts everyone on the instance.
+  Hover over or select the hearts for a short tip. Kandy starts at three hearts. From that
+  starting point, ten treats earn the fourth heart and twenty more earn
+  the fifth. One treat counts every five minutes across all players.
+  After twelve hours without a counted treat, trust fades toward three
+  hearts. Water lowers trust, stops Kandy accepting treats for a minute
+  and pauses trust gains from treats for three hours. A hurt Kandy also
+  recovers toward neutral with time. A cracked heart can refill, though
+  the crack remains.
+  The card shows the treats left until the next heart and any remaining
+  wait in minutes. Older servers that only report the trust tier show the
+  general milestones instead.
 - **Day and night**: scenes follow your local clock, and every kandy has its
   own bedtime — at night it sleeps in the top bar, and waking it is on your
-  conscience.
+  conscience. Sleeping Kandy gets a bed with leaves, shells, snowy peaks or
+  sun carvings to match its habitat. Each night brings a new quilt colour
+  and a seeded stitch pattern. The bedding stays put through midnight, even
+  if you reload.
 - **Seasons**: the scene follows the calendar too — snow drifts in winter,
   petals in spring, fireflies on summer nights, falling leaves in autumn.
 - **It talks**: a speech bubble occasionally appears while the card is open —
@@ -141,8 +161,8 @@ normalized aggregate body survives for practical duplicate suppression;
 delivery EventID and OccurredAt are excluded, so transport retries with the
 same body hash identically. Kandy never reads or stores
 message text, prompts, responses, reasoning, tool calls, files, credentials,
-or provider-reported cost. The top-bar UI listens for session updates only to
-know when to refetch Kandy's own webhook. One Kandy and one grotto are shared by
+or provider-reported cost. The top-bar UI listens for session updates to animate work and
+decide when to refetch Kandy's own webhook. One Kandy and one grotto are shared by
 the whole Kandev instance, rather than being tied to a person, task, agent, or
 session.
 
@@ -168,6 +188,15 @@ Kandy does not use, request, or spend LLM tokens. It observes aggregate usage
 reported by existing agent work and adds no model calls. Token count is not
 price, billing history, quota, or cost; Kandy ignores monetary fields and
 never estimates a price.
+
+Work scenes follow the events that reach this browser. The animation keeps
+session, task, turn and review IDs, activity flags and timers in memory.
+It never inspects prompts, plan text, file names, diffs or tool arguments.
+The paperwork and screens are illustrations. During a turn with no more
+specific signal, Kandy picks a weighted mix of activities every 6–20 seconds.
+Requests for input interrupt immediately. Bedtime still takes priority.
+Reloading mid-run can miss a start. A missed stop expires after 15 minutes
+without another signal.
 
 ## Token-Grotto boundary and lifecycle
 
@@ -211,10 +240,31 @@ make test
 make build
 ```
 
-Use Go 1.26.0 or newer and Node 24. The hand-written `ui/bundle.js` has no
-build step, npm SDK imports, package manifest, frontend dependencies, or lockfile.
-`make test` runs Go tests, all UI interaction tests, and positive and negative
-package/release verifier checks. There is no frontend typecheck command.
+Use Go 1.26.0 or newer and Node 24. `make test` runs Go tests, UI interaction
+tests, and positive and negative package and release verifier checks.
+
+### Frontend
+
+Kandy uses native ES modules and Kandev's React and JSX helpers. The handwritten
+`ui/bundle.js` entry registers the plugin. There is no npm install, frontend
+build, or typecheck step.
+
+- Start with `ui/src/plugin.js` for lifecycle and WebSocket registration.
+- `components/widget.js` coordinates the top bar, hover card and dialog.
+  Each feature's `use*.js` hook owns its state, effects and cleanup.
+- `activities/` covers work, sleep and care. `behavior/` covers movement,
+  speech and the local clock.
+- `creature/` draws Kandy and `scenes/` draws the habitat. The Grotto and
+  Photo Booth have their own `grotto/` and `photo/` directories.
+- Keep runtime JavaScript in `ui/src/` and tests in `ui/tests/`. Run
+  `node --test ui/bundle.test.js` for the whole UI or run an individual
+  suite such as `node --test ui/tests/work.js`.
+
+Use `make package-host` or `make package` when installing changes. Kandev
+serves the entry at `/bundle?v=VERSION` and resolves `/ui/` from the package
+root. During packaging, `scripts/stage-ui.sh` copies the modules unchanged
+into `ui/vVERSION/` and adjusts the entry import to `./ui/ui/vVERSION/plugin.js`.
+This gives every module a fresh URL on upgrade, including in an open tab.
 
 `make sdk-check` runs the installed-dependency compatibility checker from
 `github.com/kdlbs/kandev/pluginsdk/cmd/kandev-sdk-check@v0.1.0`. It checks the

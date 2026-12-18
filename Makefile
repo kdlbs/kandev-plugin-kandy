@@ -46,9 +46,9 @@ vet:
 
 package: sdk-check check-tooling
 	rm -rf $(STAGE)
-	mkdir -p $(STAGE)/server $(STAGE)/ui
+	mkdir -p $(STAGE)/server
 	cp manifest.yaml README.md $(STAGE)/
-	cp ui/bundle.js $(STAGE)/ui/bundle.js
+	sh scripts/stage-ui.sh $(STAGE) $(VERSION)
 	GOOS=linux GOARCH=amd64 go build -o $(STAGE)/server/plugin-linux-amd64 ./server
 	GOOS=linux GOARCH=arm64 go build -o $(STAGE)/server/plugin-linux-arm64 ./server
 	GOOS=darwin GOARCH=amd64 go build -o $(STAGE)/server/plugin-darwin-amd64 ./server
@@ -61,9 +61,9 @@ package: sdk-check check-tooling
 
 package-host: sdk-check check-tooling
 	rm -rf $(STAGE)
-	mkdir -p $(STAGE)/server $(STAGE)/ui
+	mkdir -p $(STAGE)/server
 	cp manifest.yaml README.md $(STAGE)/
-	cp ui/bundle.js $(STAGE)/ui/bundle.js
+	sh scripts/stage-ui.sh $(STAGE) $(VERSION)
 	set -eu; host_platform="$$(go env GOOS)-$$(go env GOARCH)"; host_executable="server/plugin-$$(go env GOOS)-$$(go env GOARCH)$$(go env GOEXE)"; \
 		go build -o "$(STAGE)/$$host_executable" ./server; \
 		(cd "$(KANDEV_TOOLING)/apps/backend" && GOWORK=off go run ./cmd/plugin-pack -dir "$(PLUGIN_ROOT)/$(STAGE)" -out "$(PLUGIN_ROOT)/$(PKG_OUT)" -platform-only); \

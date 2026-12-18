@@ -213,11 +213,11 @@ type kandyResponse struct {
 	Mood        string `json:"mood"`
 	AwardSeq    int64  `json:"award_seq"`
 	LastAwardAt string `json:"last_award_at,omitempty"`
-	// TemperamentBand is the ONLY temperament shape the UI ever sees —
-	// never the raw score. Scarred and RefusingPets condition rendering
-	// and the pet interaction respectively.
-	TemperamentBand string `json:"temperament_band"`
-	Scarred         bool   `json:"scarred"`
+	// Only the band and actionable guidance cross the care boundary.
+	// The score, ledger counters and care timestamps stay private.
+	Bond            bondView `json:"bond"`
+	TemperamentBand string   `json:"temperament_band"`
+	Scarred         bool     `json:"scarred"`
 	// Counterfeit is the permanent tamper mark (see seal.go). The UI gets
 	// the boolean only — never the signature or the key.
 	Counterfeit  bool                `json:"counterfeit"`
@@ -816,11 +816,7 @@ func (p *plugin) handlePet(ctx context.Context) *pluginsdk.WebhookResponse {
 		if p.within(l.LastPetEffectAt, petEffectWindow) || p.within(l.LastBonkedAt, careCalmWindow) {
 			return
 		}
-		gain := petTemperamentGain
-		if l.Temperament < 0 {
-			gain = petHealGain
-		}
-		l.Temperament = clampTemperament(l.Temperament + gain)
+		l.Temperament = afterTreat(l.Temperament)
 		l.LastPetEffectAt = p.now().UTC().Format(time.RFC3339)
 	})
 	view := p.presentKandy(ctx, l, nil)
@@ -1036,6 +1032,7 @@ func (p *plugin) presentLedger(l *ledger, idleOverride *time.Duration) kandyResp
 		AwardSeq:        l.AwardSeq,
 		LastAwardAt:     l.LastAwardAt,
 		TemperamentBand: band,
+		Bond:            presentBond(l, p.now().UTC()),
 		Scarred:         l.Scarred,
 		Counterfeit:     l.Counterfeit,
 		RefusingPets:    p.within(l.LastBonkedAt, distrustWindow),
